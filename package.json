@@ -1,0 +1,21 @@
+{
+  "name": "systems-algorithms",
+  "version": "1.0.0",
+  "description": "",
+  "homepage": "https://github.com/Ahmed-Elawad/systems-algorithms#readme",
+  "bugs": {
+    "url": "https://github.com/Ahmed-Elawad/systems-algorithms/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ahmed-Elawad/systems-algorithms.git"
+  },
+  "license": "ISC",
+  "author": "",
+  "type": "module",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "devDependencies": {
+  }
+}
