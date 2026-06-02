@@ -12,8 +12,24 @@ const PartitionSchemasAvailable = Object.freeze({
 
 const NodeReplicateStrategy = Object.freeze({
     SINGLE_LEADER_FOLLOWER_SYNC: 'SINGLE_LEADER_FOLLOWER_SYNC',
-    SINGLE_LEADER_FOLLOWER_ASYNC: 'SINGLE_LEADER_FOLLOWER_ASYNC'
+    SINGLE_LEADER_FOLLOWER_ASYNC: 'SINGLE_LEADER_FOLLOWER_ASYNC',
+    PEER_TO_PEER_ASYNC: 'PEER_TO_PEER_ASYNC',
+    PEER_TO_PEER_SYNC: 'PEER_TO_PEER_SYNC'
 });
+
+const DEFAULT_REPLICA_STRAT_CONFIGS = Object.freeze({
+    [NodeReplicateStrategy.PEER_TO_PEER_SYNC]: {
+        replicateCount: 3,
+        type: NodeReplicateStrategy.PEER_TO_PEER_SYNC
+    }
+});
+
+const DEFAULT_KV_STORE_CONFIG = {
+    replicateStrategy: NodeReplicateStrategy.SINGLE_LEADER_FOLLOWER_ASYNC,
+    nodes: 5,
+    partitionSchema: PartitionSchemasAvailable.MAPPING,
+    replicateCount: 3
+};
 
 
 const DEFAULT_IN_MEM_KV_CONFIG = {
@@ -83,11 +99,19 @@ class DBNodeReplicate {
 }
 
 class DbNodeReplicateStrategy {
-    constructor(type, nodes) {
-        switch(type) {
+    constructor(config, nodes) {
+        switch(config.type) {
             case NodeReplicateStrategy.SINGLE_LEADER_FOLLOWER_ASYNC:
                 this._strat = NodeReplicateStrategy.SINGLE_LEADER_FOLLOWER_ASYNC;
                 this._leader = nodes[0];
+                this._followers = [...nodes.slice(1)];
+                this.reader = 'readAnyFollower';
+                this.writer = 'writeToSingleLead';
+                this.replicator = 'replicateAsync';
+                this._nextFollowerRead = 0;
+            case NodeReplicateStrategy.PEER_TO_PEER_SYNC:
+                this._strat = NodeReplicateStrategy.PEER_TO_PEER_SYNC;
+                this._leader = nodes[0]; 
                 this._followers = [...nodes.slice(1)];
                 this.reader = 'readAnyFollower';
                 this.writer = 'writeToSingleLead';
@@ -131,9 +155,9 @@ class DbNodeReplicateStrategy {
 }
 
 class DbNode {
-    constructor(numNodes, replicateStrategy) {
+    constructor(numNodes, replicateStrategyConfig) {
         this._nodes = Array.from({length: numNodes}, () => new DBNodeReplicate(new InMemoryKv()));
-        this._strat = new DbNodeReplicateStrategy(replicateStrategy, this._nodes);
+        this._strat = new DbNodeReplicateStrategy(replicateStrategyConfig, this._nodes);
     }
 
     get strat() {
@@ -150,13 +174,6 @@ class DbNode {
 
 }
 
-
-const DEFAULT_KV_STORE_CONFIG = {
-    replicateStrategy: NodeReplicateStrategy.SINGLE_LEADER_FOLLOWER_ASYNC,
-    nodes: 5,
-    partitionSchema: PartitionSchemasAvailable.MAPPING,
-    replicateCount: 3
-};
 class KVStore {
     constructor(config = DEFAULT_KV_STORE_CONFIG){
         let {  nodes = 5,  partitionSchema,  replicateCount = 3, replicateStrategy } = config;
@@ -178,8 +195,10 @@ class KVStore {
         }
 
 
+        const replicateStrategyConfig = DEFAULT_REPLICA_STRAT_CONFIGS[replicateStrategy] || DEFAULT_REPLICA_STRAT_CONFIGS[NodeReplicateStrategy.PEER_TO_PEER_SYNC];
+        
         for (let i = 0; i < nodes; i++) {
-            this._nodes[i] = new DbNode(nodes, replicateStrategy);
+            this._nodes[i] = new DbNode(replicateCount, replicateStrategyConfig);
         }
 
         this.get = function(keys){
